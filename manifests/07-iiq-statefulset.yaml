@@ -46,7 +46,7 @@ spec:
       
       containers:
       - name: identityiq
-        image: "ghcr.io/ishanthakur98/iiq-artifacts/iiq:lat"
+        image: "ghcr.io/ishanthakur98/iiq-artifacts/iiq:DOCKER_TAG"
         imagePullPolicy: Always
         
         # Environment variables
