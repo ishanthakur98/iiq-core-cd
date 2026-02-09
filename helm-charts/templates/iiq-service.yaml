@@ -1,0 +1,22 @@
+{{- if .Values.identityiq.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "iiq.serviceName" . }}
+  labels:
+    {{- include "iiq.labels" . | nindent 4 }}
+    app.kubernetes.io/component: identityiq
+  {{- with .Values.identityiq.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.identityiq.service.type }}
+  ports:
+  - name: http
+    port: {{ .Values.identityiq.service.port }}
+    targetPort: {{ .Values.identityiq.service.targetPort }}
+    protocol: TCP
+  selector:
+    {{- include "iiq.selectorLabels" . | nindent 4 }}
+{{- end }}

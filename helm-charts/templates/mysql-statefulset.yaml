@@ -1,0 +1,126 @@
+{{- if .Values.mysql.enabled }}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "iiq.fullname" . }}-mysql
+  labels:
+    {{- include "iiq.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mysql
+spec:
+  serviceName: {{ include "mysql.serviceName" . }}
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "mysql.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "mysql.selectorLabels" . | nindent 8 }}
+    spec:
+      containers:
+      - name: mysql
+        image: "{{ .Values.mysql.image.registry }}/{{ .Values.mysql.image.repository }}:{{ .Values.mysql.image.tag }}"
+        imagePullPolicy: {{ .Values.mysql.image.pullPolicy }}
+        
+        env:
+        - name: MYSQL_ROOT_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ include "iiq.fullname" . }}-mysql-secret
+              key: mysql-root-password
+        
+        - name: MYSQL_DATABASE
+          valueFrom:
+            secretKeyRef:
+              name: {{ include "iiq.fullname" . }}-mysql-secret
+              key: mysql-database
+        
+        - name: MYSQL_USER
+          valueFrom:
+            secretKeyRef:
+              name: {{ include "iiq.fullname" . }}-mysql-secret
+              key: mysql-user
+        
+        - name: MYSQL_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ include "iiq.fullname" . }}-mysql-secret
+              key: mysql-password
+        
+        ports:
+        - name: mysql
+          containerPort: 3306
+          protocol: TCP
+        
+        livenessProbe:
+          exec:
+            command:
+            - sh
+            - -c
+            - mysqladmin ping -u root -p${MYSQL_ROOT_PASSWORD}
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        
+        readinessProbe:
+          exec:
+            command:
+            - sh
+            - -c
+            - mysqladmin ping -u root -p${MYSQL_ROOT_PASSWORD}
+          initialDelaySeconds: 10
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 3
+        
+        resources:
+          {{- toYaml .Values.mysql.resources | nindent 10 }}
+        
+        volumeMounts:
+        - name: mysql-data
+          mountPath: /var/lib/mysql
+        
+        - name: mysql-init
+          mountPath: /docker-entrypoint-initdb.d
+          readOnly: true
+        
+        - name: mysql-config
+          mountPath: /etc/mysql/conf.d
+          readOnly: true
+      
+      volumes:
+      - name: mysql-init
+        configMap:
+          name: {{ include "iiq.fullname" . }}-mysql-init
+          items:
+          - key: init-iiq.sql
+            path: init-iiq.sql
+      
+      - name: mysql-config
+        configMap:
+          name: {{ include "iiq.fullname" . }}-mysql-init
+          items:
+          - key: my.cnf
+            path: my.cnf
+  
+  {{- if .Values.mysql.persistence.enabled }}
+  volumeClaimTemplates:
+  - metadata:
+      name: mysql-data
+      labels:
+        {{- include "iiq.labels" . | nindent 8 }}
+    spec:
+      accessModes:
+      - {{ .Values.mysql.persistence.accessMode }}
+      {{- if .Values.mysql.persistence.storageClass }}
+      storageClassName: {{ .Values.mysql.persistence.storageClass }}
+      {{- end }}
+      resources:
+        requests:
+          storage: {{ .Values.mysql.persistence.size }}
+  {{- else }}
+  - name: mysql-data
+    emptyDir: {}
+  {{- end }}
+{{- end }}

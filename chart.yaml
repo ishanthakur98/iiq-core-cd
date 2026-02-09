@@ -1,0 +1,18 @@
+apiVersion: v2
+name: identityiq
+description: A Helm chart for SailPoint IdentityIQ with MySQL database
+type: application
+version: 1.0.0
+appVersion: "8.5"
+
+keywords:
+  - identityiq
+  - sailpoint
+  - iam
+  - mysql
+
+maintainers:
+  - name: Ishan Thakur
+
+dependencies: []
+

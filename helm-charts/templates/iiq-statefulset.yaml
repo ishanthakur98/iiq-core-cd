@@ -1,0 +1,201 @@
+{{- if .Values.identityiq.enabled }}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "iiq.fullname" . }}-iiq
+  labels:
+    {{- include "iiq.labels" . | nindent 4 }}
+    app.kubernetes.io/component: identityiq
+spec:
+  serviceName: {{ include "iiq.serviceName" . }}
+  replicas: {{ .Values.identityiq.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "iiq.selectorLabels" . | nindent 6 }}
+  
+  # Pod Management Policy
+  podManagementPolicy: Parallel
+  
+  # Update Strategy
+  updateStrategy:
+    type: RollingUpdate
+  
+  template:
+    metadata:
+      labels:
+        {{- include "iiq.selectorLabels" . | nindent 8 }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/iiq-configmap.yaml") . | sha256sum }}
+        checksum/secret: {{ include (print $.Template.BasePath "/iiq-secret.yaml") . | sha256sum }}
+    
+    spec:
+      {{- if .Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml .Values.global.imagePullSecrets | nindent 8 }}
+      {{- end }}
+      
+      # Init container to wait for MySQL
+      initContainers:
+      - name: wait-for-mysql
+        image: busybox:1.35
+        command:
+        - sh
+        - -c
+        - |
+          echo "Waiting for MySQL to be ready..."
+          until nc -z {{ include "mysql.serviceName" . }} 3306; do
+            echo "MySQL is unavailable - sleeping"
+            sleep 5
+          done
+          echo "MySQL is ready!"
+      
+      containers:
+      - name: identityiq
+        image: "{{ .Values.identityiq.image.registry }}/{{ .Values.identityiq.image.repository }}:{{ .Values.identityiq.image.tag }}"
+        imagePullPolicy: {{ .Values.identityiq.image.pullPolicy }}
+        
+        # Environment variables
+        env:
+        - name: POD_NAME
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.name
+        
+        - name: POD_NAMESPACE
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.namespace
+        
+        - name: POD_IP
+          valueFrom:
+            fieldRef:
+              fieldPath: status.podIP
+        
+        - name: JAVA_OPTS
+          value: {{ .Values.identityiq.config.javaOpts | quote }}
+        
+        - name: DB_USERNAME
+          valueFrom:
+            secretKeyRef:
+              name: {{ include "iiq.fullname" . }}-iiq-secret
+              key: db-username
+        
+        - name: DB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ include "iiq.fullname" . }}-iiq-secret
+              key: db-password
+        
+        - name: JDBC_URL
+          valueFrom:
+            secretKeyRef:
+              name: {{ include "iiq.fullname" . }}-iiq-secret
+              key: jdbc-url
+        
+        - name: IIQ_ADMIN_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ include "iiq.fullname" . }}-iiq-secret
+              key: iiq-admin-password
+        
+        # Ports
+        ports:
+        - name: http
+          containerPort: {{ .Values.identityiq.config.tomcatPort }}
+          protocol: TCP
+        
+        - name: shutdown
+          containerPort: {{ .Values.identityiq.config.tomcatShutdownPort }}
+          protocol: TCP
+        
+        # Probes
+        {{- if .Values.identityiq.livenessProbe.enabled }}
+        livenessProbe:
+          {{- toYaml .Values.identityiq.livenessProbe.httpGet | nindent 10 }}
+          initialDelaySeconds: {{ .Values.identityiq.livenessProbe.initialDelaySeconds }}
+          periodSeconds: {{ .Values.identityiq.livenessProbe.periodSeconds }}
+          timeoutSeconds: {{ .Values.identityiq.livenessProbe.timeoutSeconds }}
+          failureThreshold: {{ .Values.identityiq.livenessProbe.failureThreshold }}
+        {{- end }}
+        
+        {{- if .Values.identityiq.readinessProbe.enabled }}
+        readinessProbe:
+          {{- toYaml .Values.identityiq.readinessProbe.httpGet | nindent 10 }}
+          initialDelaySeconds: {{ .Values.identityiq.readinessProbe.initialDelaySeconds }}
+          periodSeconds: {{ .Values.identityiq.readinessProbe.periodSeconds }}
+          timeoutSeconds: {{ .Values.identityiq.readinessProbe.timeoutSeconds }}
+          failureThreshold: {{ .Values.identityiq.readinessProbe.failureThreshold }}
+        {{- end }}
+        
+        # Resources
+        resources:
+          {{- toYaml .Values.identityiq.resources | nindent 10 }}
+        
+        # Volume mounts
+        volumeMounts:
+        - name: iiq-data
+          mountPath: /opt/tomcat/logs
+          subPath: logs
+        
+        - name: iiq-data
+          mountPath: /opt/sailpoint/iiq/work
+          subPath: work
+        
+        - name: iiq-config
+          mountPath: /opt/sailpoint/iiq/config
+          readOnly: true
+        
+        - name: startup-script
+          mountPath: /usr/local/bin/startup.sh
+          subPath: startup.sh
+          readOnly: true
+        
+        # Lifecycle hooks
+        lifecycle:
+          preStop:
+            exec:
+              command:
+              - sh
+              - -c
+              - sleep 15 && /opt/tomcat/bin/catalina.sh stop 30 -force
+      
+      # Volumes
+      volumes:
+      - name: iiq-config
+        configMap:
+          name: {{ include "iiq.fullname" . }}-iiq-config
+          items:
+          - key: iiq.properties
+            path: iiq.properties
+          - key: server.xml
+            path: server.xml
+      
+      - name: startup-script
+        configMap:
+          name: {{ include "iiq.fullname" . }}-iiq-config
+          items:
+          - key: startup.sh
+            path: startup.sh
+          defaultMode: 0755
+  
+  # Persistent Volume Claims
+  {{- if .Values.identityiq.persistence.enabled }}
+  volumeClaimTemplates:
+  - metadata:
+      name: iiq-data
+      labels:
+        {{- include "iiq.labels" . | nindent 8 }}
+    spec:
+      accessModes:
+      - {{ .Values.identityiq.persistence.accessMode }}
+      {{- if .Values.identityiq.persistence.storageClass }}
+      storageClassName: {{ .Values.identityiq.persistence.storageClass }}
+      {{- end }}
+      resources:
+        requests:
+          storage: {{ .Values.identityiq.persistence.size }}
+  {{- else }}
+  - name: iiq-data
+    emptyDir: {}
+  {{- end }}
+{{- end }}

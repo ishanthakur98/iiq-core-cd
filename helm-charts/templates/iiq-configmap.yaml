@@ -1,0 +1,148 @@
+{{- if .Values.identityiq.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "iiq.fullname" . }}-iiq-config
+  labels:
+    {{- include "iiq.labels" . | nindent 4 }}
+    app.kubernetes.io/component: identityiq
+data:
+  # IIQ properties file
+  iiq.properties: |
+    
+    jndiDataSource.jndiName=java:comp/env/jdbc/testDataSource
+
+    configuredDataSource.targetBeanName=dataSource
+
+    jndiAccessHistoryDataSource.jndiName=java:comp/env/jdbc/testDataSourceAccessHistory
+
+
+    configuredDataSourceAccessHistory.targetBeanName=dataSourceAccessHistory
+
+    dataSource.maxWaitMillis=10000
+    dataSource.maxTotal=50
+    dataSource.minIdle=5
+
+
+    dataSource.username=identityiq
+    dataSource.password=identityiq
+
+    dataSource.url={{ .Values.identityiq.config.jdbcUrl }}/identityiq?useServerPrepStmts=true&tinyInt1isBit=true&useSSL=false&characterEncoding=UTF-8&serverTimezone=UTC&allowPublicKeyRetrieval=true
+    dataSource.driverClassName=com.mysql.cj.jdbc.Driver
+    sessionFactory.hibernateProperties.hibernate.dialect=org.hibernate.dialect.MySQL57Dialect
+
+    plugins.enabled=true
+
+    plugins.runSqlScripts=true
+
+    plugins.importObjects=true
+
+    plugins.angularSnippetEnabled=false
+
+    jndiPluginsDataSource.jndiName=java:comp/env/jdbc/testPluginsDataSource
+
+    configuredPluginsDataSource.targetBeanName=pluginsDataSource
+
+
+    pluginsDataSource.maxWaitMillis=10000
+    pluginsDataSource.maxTotal=50
+    pluginsDataSource.minIdle=5
+
+    pluginsDataSource.username=identityiqPlugin
+    pluginsDataSource.password=identityiqPlugin
+
+    pluginsDataSource.url={{ .Values.identityiq.config.jdbcUrl }}/identityiqPlugin?useServerPrepStmts=true&tinyInt1isBit=true&useSSL=false&characterEncoding=UTF-8&serverTimezone=UTC&allowPublicKeyRetrieval=true
+    pluginsDataSource.driverClassName=com.mysql.cj.jdbc.Driver
+
+    dataSourceAccessHistory.maxWaitMillis=10000
+    dataSourceAccessHistory.maxTotal=50
+    dataSourceAccessHistory.minIdle=5
+
+
+    dataSourceAccessHistory.username=identityiqah
+    dataSourceAccessHistory.password=identityiqah
+
+    dataSourceAccessHistory.url={{ .Values.identityiq.config.jdbcUrl }}/identityiqah?useServerPrepStmts=true&tinyInt1isBit=true&useSSL=false&characterEncoding=UTF-8&serverTimezone=UTC&allowPublicKeyRetrieval=true
+    dataSourceAccessHistory.driverClassName=com.mysql.cj.jdbc.Driver
+    sessionFactoryAccessHistory.hibernateProperties.hibernate.dialect=org.hibernate.dialect.MySQL57Dialect
+
+    ruleRunner.maxPoolReuse=1000
+    ruleRunnerPoolConfig.maxTotal=-1
+    ruleRunnerPoolConfig.maxTotalPerKey=8
+    ruleRunnerPoolConfig.maxIdlePerKey=8
+    ruleRunnerPoolConfig.minIdlePerKey=0
+
+    scriptRunnerPoolConfig.maxTotal=-1
+    scriptRunnerPoolConfig.maxTotalPerKey=8
+    scriptRunnerPoolConfig.maxIdlePerKey=8
+    scriptRunnerPoolConfig.minIdlePerKey=0
+
+    hibernateListenerServiceConfig.hibernateListenerEnabled=true
+    hibernateListenerServiceConfig.coreThreads=10
+    hibernateListenerServiceConfig.maxThreads=20
+    hibernateListenerServiceConfig.keepAliveTime=10000
+    hibernateListenerServiceConfig.queueSize=10000
+
+    bundleProfileRelationListenerServiceConfig.coreThreads=10
+    bundleProfileRelationListenerServiceConfig.maxThreads=20
+    bundleProfileRelationListenerServiceConfig.keepAliveTime=10000
+    bundleProfileRelationListenerServiceConfig.queueSize=10000
+
+    
+  # Tomcat server.xml configuration
+  server.xml: |
+    <?xml version="1.0" encoding="UTF-8"?>
+    <Server port="{{ .Values.identityiq.config.tomcatShutdownPort }}" shutdown="SHUTDOWN">
+      <Service name="Catalina">
+        <Connector port="{{ .Values.identityiq.config.tomcatPort }}"
+                   protocol="HTTP/1.1"
+                   connectionTimeout="20000"
+                   maxThreads="200"
+                   minSpareThreads="10"
+                   enableLookups="false"
+                   acceptCount="100"
+                   redirectPort="8443"
+                   URIEncoding="UTF-8" />
+        
+        <Engine name="Catalina" defaultHost="localhost">
+          <Host name="localhost" appBase="webapps"
+                unpackWARs="true" autoDeploy="false">
+            
+            <Valve className="org.apache.catalina.valves.AccessLogValve"
+                   directory="logs"
+                   prefix="access_log" suffix=".txt"
+                   pattern="%h %l %u %t &quot;%r&quot; %s %b" />
+          </Host>
+        </Engine>
+      </Service>
+    </Server>
+  
+  # Startup script
+  startup.sh: |
+    #!/bin/bash
+    set -e
+    
+    echo "Starting IdentityIQ..."
+    echo "Pod: $HOSTNAME"
+    echo "Namespace: $POD_NAMESPACE"
+    
+    # Wait for MySQL to be ready
+    echo "Waiting for MySQL to be ready..."
+    until mysql -h{{ include "mysql.serviceName" . }} \
+                -u${DB_USERNAME} \
+                -p${DB_PASSWORD} \
+                -e "SELECT 1" &>/dev/null; do
+      echo "MySQL is unavailable - sleeping"
+      sleep 5
+    done
+    
+    echo "MySQL is ready!"
+    
+    # Run IIQ console commands (if needed)
+    # cd /opt/sailpoint/iiq
+    # ./iiq console < init-commands.txt
+    
+    # Start Tomcat
+    echo "Starting Tomcat..."
+    exec catalina.sh run
+{{- end }}

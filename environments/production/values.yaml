@@ -1,0 +1,166 @@
+# Global settings
+global:
+  # Docker registry settings
+  imageRegistry: ghcr.io
+  imagePullSecrets: []
+    # - name: ghcr-secret
+
+# MySQL Configuration
+mysql:
+  enabled: true
+  
+  image:
+    registry: docker.io
+    repository: mysql
+    tag: "8.0"
+    pullPolicy: IfNotPresent
+  
+  auth:
+    rootPassword: "RootPassword123!"
+    database: "identityiq"
+    username: "identityiq"
+    password: "identityiq"
+  
+  # MySQL configuration
+  primary:
+    configuration: |-
+      [mysqld]
+      default-authentication-plugin=caching_sha2_password
+      max_allowed_packet=256M
+      max_connections=200
+      character-set-server=utf8mb4
+      collation-server=utf8mb4_unicode_ci
+      innodb_buffer_pool_size=2G
+      innodb_log_file_size=512M
+  
+  # Resource limits
+  resources:
+    requests:
+      memory: "2Gi"
+      cpu: "1000m"
+    limits:
+      memory: "4Gi"
+      cpu: "2000m"
+  
+  # Persistence
+  persistence:
+    enabled: true
+    storageClass: ""  # Use default storage class
+    accessMode: ReadWriteOnce
+    size: 20Gi
+  
+  # Init script configuration
+  initdbScripts:
+    enabled: true
+    # The script will be created from the ConfigMap
+  
+  # Service configuration
+  service:
+    type: ClusterIP
+    port: 3306
+
+# IdentityIQ Configuration
+identityiq:
+  enabled: true
+  
+  image:
+    registry: ghcr.io
+    repository: ishanthakur98/iiq-artifacts/iiq
+    tag: "lat"
+    pullPolicy: Always
+  
+  # Number of IIQ replicas (StatefulSet)
+  replicaCount: 2
+  
+  # IIQ configuration
+  config:
+    # JDBC connection settings
+    jdbcUrl: "jdbc:mysql://{{ .Release.Name }}-mysql:3306"
+    jdbcDriver: "com.mysql.cj.jdbc.Driver"
+    
+    # IIQ application settings
+    javaOpts: "-Xms2g -Xmx4g -XX:+UseG1GC"
+    
+    # Tomcat settings
+    tomcatPort: 8080
+    tomcatShutdownPort: 8005
+    
+  # IIQ secrets (encrypted in production!)
+  secrets:
+    # Database credentials (should match mysql.auth)
+    dbUsername: "identityiq"
+    dbPassword: "IIQPassword123!"
+    
+    # IIQ admin credentials
+    iiqAdminPassword: "Admin123!"
+  
+  # Resource limits
+  resources:
+    requests:
+      memory: "4Gi"
+      cpu: "2000m"
+    limits:
+      memory: "8Gi"
+      cpu: "4000m"
+  
+  # Persistence for IIQ logs and data
+  persistence:
+    enabled: true
+    storageClass: ""
+    accessMode: ReadWriteOnce
+    size: 10Gi
+  
+  # Service configuration
+  service:
+    type: LoadBalancer
+    port: 8080
+    targetPort: 8080
+    annotations: {}
+  
+  # Liveness and readiness probes
+  livenessProbe:
+    enabled: true
+    httpGet:
+      path: /identityiq/health
+      port: 8080
+    initialDelaySeconds: 300
+    periodSeconds: 30
+    timeoutSeconds: 10
+    failureThreshold: 3
+  
+  readinessProbe:
+    enabled: true
+    httpGet:
+      path: /identityiq/health
+      port: 8080
+    initialDelaySeconds: 120
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+
+# Ingress configuration
+ingress:
+  enabled: false
+  className: "nginx"
+  annotations:
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+    nginx.ingress.kubernetes.io/proxy-body-size: "100m"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "600"
+  
+  hosts:
+    - host: iiq.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  
+  tls:
+    - secretName: iiq-tls
+      hosts:
+        - iiq.example.com
+
+# ServiceMonitor for Prometheus (optional)
+serviceMonitor:
+  enabled: false
+  interval: 30s
+  path: /metrics
