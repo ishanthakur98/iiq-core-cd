@@ -12,7 +12,7 @@ mysql:
   image:
     registry: docker.io
     repository: mysql
-    tag: "8.0"
+    tag: "main"
     pullPolicy: IfNotPresent
   
   auth:
@@ -66,7 +66,7 @@ identityiq:
   image:
     registry: ghcr.io
     repository: ishanthakur98/iiq-artifacts/iiq
-    tag: "lat"
+    tag: "main"
     pullPolicy: Always
   
   # Number of IIQ replicas (StatefulSet)
@@ -164,3 +164,5 @@ serviceMonitor:
   enabled: false
   interval: 30s
   path: /metrics
+# Updated by CI on 2026-02-09T12:19:42Z
+# Git SHA: ca2421a63803571029904e2f19caf2d6381afc8d
