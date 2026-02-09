@@ -1,0 +1,47 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: iiq-core-mysql-init
+  labels:
+    helm.sh/chart: identityiq-1.0.0
+    app.kubernetes.io/name: identityiq
+    app.kubernetes.io/instance: iiq-core
+    app.kubernetes.io/version: "8.5"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/component: mysql
+data:
+  init-iiq.sql: |
+    -- IdentityIQ Database Initialization Script
+    
+    CREATE DATABASE IF NOT EXISTS identityiq CHARACTER SET utf8mb4;
+    CREATE USER IF NOT EXISTS 'identityiq'@'%' IDENTIFIED WITH caching_sha2_password BY 'identityiq';
+    GRANT ALL PRIVILEGES ON identityiq.* TO 'identityiq'@'%';
+    CREATE USER IF NOT EXISTS 'identityiq'@'localhost' IDENTIFIED WITH caching_sha2_password BY 'identityiq';
+    GRANT ALL PRIVILEGES ON identityiq.* TO 'identityiq'@'localhost';
+    
+    CREATE DATABASE IF NOT EXISTS identityiqah CHARACTER SET utf8mb4;
+    CREATE USER IF NOT EXISTS 'identityiqah'@'%' IDENTIFIED WITH caching_sha2_password BY 'identityiqah';
+    GRANT ALL PRIVILEGES ON identityiqah.* TO 'identityiqah'@'%';
+    CREATE USER IF NOT EXISTS 'identityiqah'@'localhost' IDENTIFIED WITH caching_sha2_password BY 'identityiqah';
+    GRANT ALL PRIVILEGES ON identityiqah.* TO 'identityiqah'@'localhost';
+    
+    CREATE DATABASE IF NOT EXISTS identityiqPlugin CHARACTER SET utf8mb4;
+    CREATE USER IF NOT EXISTS 'identityiqPlugin'@'%' IDENTIFIED WITH caching_sha2_password BY 'identityiqPlugin';
+    GRANT ALL PRIVILEGES ON identityiqPlugin.* TO 'identityiqPlugin'@'%';
+    CREATE USER IF NOT EXISTS 'identityiqPlugin'@'localhost' IDENTIFIED WITH caching_sha2_password BY 'identityiqPlugin';
+    GRANT ALL PRIVILEGES ON identityiqPlugin.* TO 'identityiqPlugin'@'localhost';
+    
+    FLUSH PRIVILEGES;
+    
+    -- Note: Full database schema should be imported from IdentityIQ installation media
+    -- This initialization creates the necessary users and databases only
+  
+  my.cnf: |
+    [mysqld]
+    default-authentication-plugin=caching_sha2_password
+    max_allowed_packet=256M
+    max_connections=200
+    character-set-server=utf8mb4
+    collation-server=utf8mb4_unicode_ci
+    innodb_buffer_pool_size=2G
+    innodb_log_file_size=512M

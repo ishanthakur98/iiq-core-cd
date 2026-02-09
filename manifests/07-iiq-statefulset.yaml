@@ -1,39 +1,34 @@
-{{- if .Values.identityiq.enabled }}
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
-  name: {{ include "iiq.fullname" . }}-iiq
+  name: statefull-iiq
   labels:
-    {{- include "iiq.labels" . | nindent 4 }}
     app.kubernetes.io/component: identityiq
 spec:
-  serviceName: {{ include "iiq.serviceName" . }}
-  replicas: {{ .Values.identityiq.replicaCount }}
+  serviceName: iiq-core-iiq
+  replicas: 2
   selector:
     matchLabels:
-      {{- include "iiq.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/name: identityiq
+      app.kubernetes.io/instance: iiq-core
+      app.kubernetes.io/component: identityiq
   
-  # Pod Management Policy
   podManagementPolicy: Parallel
   
-  # Update Strategy
   updateStrategy:
     type: RollingUpdate
   
   template:
     metadata:
       labels:
-        {{- include "iiq.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/name: identityiq
+        app.kubernetes.io/instance: iiq-core
+        app.kubernetes.io/component: identityiq
       annotations:
-        checksum/config: {{ include (print $.Template.BasePath "/iiq-configmap.yaml") . | sha256sum }}
-        checksum/secret: {{ include (print $.Template.BasePath "/iiq-secret.yaml") . | sha256sum }}
+        checksum/config: "1234567890"
+        checksum/secret: "9876543210"
     
     spec:
-      {{- if .Values.global.imagePullSecrets }}
-      imagePullSecrets:
-        {{- toYaml .Values.global.imagePullSecrets | nindent 8 }}
-      {{- end }}
-      
       # Init container to wait for MySQL
       initContainers:
       - name: wait-for-mysql
@@ -43,7 +38,7 @@ spec:
         - -c
         - |
           echo "Waiting for MySQL to be ready..."
-          until nc -z {{ include "mysql.serviceName" . }} 3306; do
+          until nc -z iiq-core-mysql 3306; do
             echo "MySQL is unavailable - sleeping"
             sleep 5
           done
@@ -51,8 +46,8 @@ spec:
       
       containers:
       - name: identityiq
-        image: "{{ .Values.identityiq.image.registry }}/{{ .Values.identityiq.image.repository }}:{{ .Values.identityiq.image.tag }}"
-        imagePullPolicy: {{ .Values.identityiq.image.pullPolicy }}
+        image: "ghcr.io/ishanthakur98/iiq-artifacts/iiq:lat"
+        imagePullPolicy: Always
         
         # Environment variables
         env:
@@ -72,64 +67,69 @@ spec:
               fieldPath: status.podIP
         
         - name: JAVA_OPTS
-          value: {{ .Values.identityiq.config.javaOpts | quote }}
+          value: "-Xms2g -Xmx4g -XX:+UseG1GC"
         
         - name: DB_USERNAME
           valueFrom:
             secretKeyRef:
-              name: {{ include "iiq.fullname" . }}-iiq-secret
+              name: iiq-core-iiq-secret
               key: db-username
         
         - name: DB_PASSWORD
           valueFrom:
             secretKeyRef:
-              name: {{ include "iiq.fullname" . }}-iiq-secret
+              name: iiq-core-iiq-secret
               key: db-password
         
         - name: JDBC_URL
           valueFrom:
             secretKeyRef:
-              name: {{ include "iiq.fullname" . }}-iiq-secret
+              name: iiq-core-iiq-secret
               key: jdbc-url
         
         - name: IIQ_ADMIN_PASSWORD
           valueFrom:
             secretKeyRef:
-              name: {{ include "iiq.fullname" . }}-iiq-secret
+              name: iiq-core-iiq-secret
               key: iiq-admin-password
         
         # Ports
         ports:
         - name: http
-          containerPort: {{ .Values.identityiq.config.tomcatPort }}
+          containerPort: 8080
           protocol: TCP
         
         - name: shutdown
-          containerPort: {{ .Values.identityiq.config.tomcatShutdownPort }}
+          containerPort: 8005
           protocol: TCP
         
         # Probes
-        {{- if .Values.identityiq.livenessProbe.enabled }}
         livenessProbe:
-          {{- toYaml .Values.identityiq.livenessProbe.httpGet | nindent 10 }}
-          initialDelaySeconds: {{ .Values.identityiq.livenessProbe.initialDelaySeconds }}
-          periodSeconds: {{ .Values.identityiq.livenessProbe.periodSeconds }}
-          timeoutSeconds: {{ .Values.identityiq.livenessProbe.timeoutSeconds }}
-          failureThreshold: {{ .Values.identityiq.livenessProbe.failureThreshold }}
-        {{- end }}
+          httpGet:
+            path: /identityiq/health
+            port: 8080
+          initialDelaySeconds: 300
+          periodSeconds: 30
+          timeoutSeconds: 10
+          failureThreshold: 3
         
-        {{- if .Values.identityiq.readinessProbe.enabled }}
         readinessProbe:
-          {{- toYaml .Values.identityiq.readinessProbe.httpGet | nindent 10 }}
-          initialDelaySeconds: {{ .Values.identityiq.readinessProbe.initialDelaySeconds }}
-          periodSeconds: {{ .Values.identityiq.readinessProbe.periodSeconds }}
-          timeoutSeconds: {{ .Values.identityiq.readinessProbe.timeoutSeconds }}
-          failureThreshold: {{ .Values.identityiq.readinessProbe.failureThreshold }}
-        {{- end }}
+          httpGet:
+            path: /identityiq/health
+            port: 8080
+          initialDelaySeconds: 120
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
         
         # Resources
         resources:
-          {{- toYaml .Values.identityiq.resources | nindent 10 }}
+          requests:
+            memory: "4Gi"
+            cpu: "2000m"
+          limits:
+            memory: "8Gi"
+            cpu: "4000m"
         
         # Volume mounts
         volumeMounts:
@@ -163,7 +163,7 @@ spec:
       volumes:
       - name: iiq-config
         configMap:
-          name: {{ include "iiq.fullname" . }}-iiq-config
+          name: iiq-core-iiq-config
           items:
           - key: iiq.properties
             path: iiq.properties
@@ -172,30 +172,25 @@ spec:
       
       - name: startup-script
         configMap:
-          name: {{ include "iiq.fullname" . }}-iiq-config
+          name: iiq-core-iiq-config
           items:
           - key: startup.sh
             path: startup.sh
           defaultMode: 0755
   
   # Persistent Volume Claims
-  {{- if .Values.identityiq.persistence.enabled }}
   volumeClaimTemplates:
   - metadata:
       name: iiq-data
       labels:
-        {{- include "iiq.labels" . | nindent 8 }}
+        helm.sh/chart: identityiq-1.0.0
+        app.kubernetes.io/name: identityiq
+        app.kubernetes.io/instance: iiq-core
+        app.kubernetes.io/version: "8.5"
+        app.kubernetes.io/managed-by: Helm
     spec:
       accessModes:
-      - {{ .Values.identityiq.persistence.accessMode }}
-      {{- if .Values.identityiq.persistence.storageClass }}
-      storageClassName: {{ .Values.identityiq.persistence.storageClass }}
-      {{- end }}
+      - ReadWriteOnce
       resources:
         requests:
-          storage: {{ .Values.identityiq.persistence.size }}
-  {{- else }}
-  - name: iiq-data
-    emptyDir: {}
-  {{- end }}
-{{- end }}
+          storage: 10Gi

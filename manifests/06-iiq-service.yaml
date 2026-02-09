@@ -1,0 +1,22 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: iiq-core-iiq
+  labels:
+    helm.sh/chart: identityiq-1.0.0
+    app.kubernetes.io/name: identityiq
+    app.kubernetes.io/instance: iiq-core
+    app.kubernetes.io/version: "8.5"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/component: identityiq
+spec:
+  type: LoadBalancer
+  ports:
+  - name: http
+    port: 8080
+    targetPort: 8080
+    protocol: TCP
+  selector:
+    app.kubernetes.io/name: identityiq
+    app.kubernetes.io/instance: iiq-core
+    app.kubernetes.io/component: identityiq

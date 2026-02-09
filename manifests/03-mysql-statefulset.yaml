@@ -1,50 +1,57 @@
-{{- if .Values.mysql.enabled }}
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
-  name: {{ include "iiq.fullname" . }}-mysql
+  name: iiq-core-mysql
   labels:
-    {{- include "iiq.labels" . | nindent 4 }}
+    helm.sh/chart: identityiq-1.0.0
+    app.kubernetes.io/name: identityiq
+    app.kubernetes.io/instance: iiq-core
+    app.kubernetes.io/version: "8.5"
+    app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/component: mysql
 spec:
-  serviceName: {{ include "mysql.serviceName" . }}
+  serviceName: iiq-core-mysql
   replicas: 1
   selector:
     matchLabels:
-      {{- include "mysql.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/name: identityiq
+      app.kubernetes.io/instance: iiq-core
+      app.kubernetes.io/component: mysql
   template:
     metadata:
       labels:
-        {{- include "mysql.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/name: identityiq
+        app.kubernetes.io/instance: iiq-core
+        app.kubernetes.io/component: mysql
     spec:
       containers:
       - name: mysql
-        image: "{{ .Values.mysql.image.registry }}/{{ .Values.mysql.image.repository }}:{{ .Values.mysql.image.tag }}"
-        imagePullPolicy: {{ .Values.mysql.image.pullPolicy }}
+        image: "docker.io/mysql:8.0"
+        imagePullPolicy: IfNotPresent
         
         env:
         - name: MYSQL_ROOT_PASSWORD
           valueFrom:
             secretKeyRef:
-              name: {{ include "iiq.fullname" . }}-mysql-secret
+              name: iiq-core-mysql-secret
               key: mysql-root-password
         
         - name: MYSQL_DATABASE
           valueFrom:
             secretKeyRef:
-              name: {{ include "iiq.fullname" . }}-mysql-secret
+              name: iiq-core-mysql-secret
               key: mysql-database
         
         - name: MYSQL_USER
           valueFrom:
             secretKeyRef:
-              name: {{ include "iiq.fullname" . }}-mysql-secret
+              name: iiq-core-mysql-secret
               key: mysql-user
         
         - name: MYSQL_PASSWORD
           valueFrom:
             secretKeyRef:
-              name: {{ include "iiq.fullname" . }}-mysql-secret
+              name: iiq-core-mysql-secret
               key: mysql-password
         
         ports:
@@ -75,7 +82,12 @@ spec:
           failureThreshold: 3
         
         resources:
-          {{- toYaml .Values.mysql.resources | nindent 10 }}
+          requests:
+            memory: "2Gi"
+            cpu: "1000m"
+          limits:
+            memory: "4Gi"
+            cpu: "2000m"
         
         volumeMounts:
         - name: mysql-data
@@ -92,35 +104,30 @@ spec:
       volumes:
       - name: mysql-init
         configMap:
-          name: {{ include "iiq.fullname" . }}-mysql-init
+          name: iiq-core-mysql-init
           items:
           - key: init-iiq.sql
             path: init-iiq.sql
       
       - name: mysql-config
         configMap:
-          name: {{ include "iiq.fullname" . }}-mysql-init
+          name: iiq-core-mysql-init
           items:
           - key: my.cnf
             path: my.cnf
   
-  {{- if .Values.mysql.persistence.enabled }}
   volumeClaimTemplates:
   - metadata:
       name: mysql-data
       labels:
-        {{- include "iiq.labels" . | nindent 8 }}
+        helm.sh/chart: identityiq-1.0.0
+        app.kubernetes.io/name: identityiq
+        app.kubernetes.io/instance: iiq-core
+        app.kubernetes.io/version: "8.5"
+        app.kubernetes.io/managed-by: Helm
     spec:
       accessModes:
-      - {{ .Values.mysql.persistence.accessMode }}
-      {{- if .Values.mysql.persistence.storageClass }}
-      storageClassName: {{ .Values.mysql.persistence.storageClass }}
-      {{- end }}
+      - ReadWriteOnce
       resources:
         requests:
-          storage: {{ .Values.mysql.persistence.size }}
-  {{- else }}
-  - name: mysql-data
-    emptyDir: {}
-  {{- end }}
-{{- end }}
+          storage: 20Gi
